@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>PLU/EAN hangos kereső – Zoltan Labs</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#131c26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PLU hang">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+  :root {
+    --bg: #131c26;
+    --panel: #1b2735;
+    --line: #2c3b4d;
+    --text: #eaf0f6;
+    --muted: #93a5b8;
+    --plu: #ffd569;
+    --rec: #ff5a5f;
+    color-scheme: dark;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  *, *::before, *::after { box-sizing: inherit; }
+  html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 96px); -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top, 0px);
+    background: var(--bg);
+    z-index: 10;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 0 16px 40px; }
+  header { padding: 14px 0 10px; }
+  .brand { margin: 0 0 2px; font-size: 13px; font-weight: 700; letter-spacing: 2.4px; text-transform: uppercase; color: var(--plu); }
+  h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.1px; }
+  .meta { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+  .searchbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding: 6px 0 12px; }
+  .row-input { display: flex; gap: 10px; align-items: stretch; }
+  input[type="search"] {
+    flex: 1; min-width: 0;
+    font: inherit; font-size: 19px; color: var(--text);
+    background: var(--panel); border: 1.5px solid var(--line); border-radius: 12px;
+    padding: 14px 16px; outline: none; -webkit-appearance: none; appearance: none;
+  }
+  input[type="search"]::placeholder { color: var(--muted); }
+  input[type="search"]:focus-visible { border-color: var(--plu); }
+  .mic {
+    flex: none; width: 64px; border: 0; border-radius: 12px; cursor: pointer;
+    background: var(--plu); color: #1a2431; display: grid; place-items: center;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mic svg { width: 30px; height: 30px; fill: currentColor; }
+  .mic:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  .mic.listening { background: var(--rec); color: #fff; animation: pulse 1.1s ease-in-out infinite; }
+  .mic.off { background: var(--line); color: var(--muted); }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,90,95,.55); } 50% { box-shadow: 0 0 0 10px rgba(255,90,95,0); } }
+  @media (prefers-reduced-motion: reduce) { .mic.listening { animation: none; } }
+  .count { margin: 10px 2px 0; min-height: 1.35em; color: var(--muted); font-size: 14px; }
+
+  .voice { margin: 4px 0 6px; }
+  .vstatus { margin: 0 2px; color: var(--muted); font-size: 15px; min-height: 1.35em; }
+  .vstatus.warn { color: #ffb4a8; }
+  .vstatus.live { color: var(--text); font-weight: 600; }
+  .vheard { margin: 4px 2px 0; font-size: 15px; color: var(--muted); }
+  .vheard b { color: var(--text); font-weight: 600; }
+  .vres { margin: 12px 0 4px; padding: 14px 16px; border: 1.5px solid var(--plu); border-radius: 14px; background: var(--panel); }
+  .vres .vname { color: var(--muted); font-size: 15px; overflow-wrap: anywhere; }
+  .vres .vcode { font-size: 64px; line-height: 1.05; font-weight: 800; color: var(--plu); font-variant-numeric: tabular-nums; letter-spacing: 1px; margin: 2px 0 8px; }
+  .vres .vask { margin: 4px 0 8px; color: var(--text); }
+  .vbtns { display: flex; gap: 10px; flex-wrap: wrap; }
+  .vbtns button {
+    font: inherit; font-weight: 700; font-size: 22px; color: var(--plu); background: transparent;
+    border: 1.5px solid var(--plu); border-radius: 10px; padding: 8px 14px; cursor: pointer;
+    font-variant-numeric: tabular-nums;
+  }
+  .vbtns button.small { font-size: 16px; font-weight: 600; color: var(--text); border-color: var(--line); }
+  .vbtns button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 2px; border-bottom: 1px solid var(--line); }
+  li.pick { cursor: pointer; }
+  li.pick:hover { background: rgba(255,255,255,.03); }
+  li.sel { background: rgba(255,213,105,.10); box-shadow: inset 3px 0 var(--plu); padding-left: 10px; }
+  .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .codes { display: flex; gap: 18px; flex-shrink: 0; }
+  .code { display: flex; flex-direction: column; align-items: flex-end; }
+  .code small { font-size: 11px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
+  .codes.two .plu { font-size: 26px; }
+  .plu { font-size: 30px; font-weight: 700; color: var(--plu); font-variant-numeric: tabular-nums; letter-spacing: 0.5px; }
+  .note { margin: 28px 2px; color: var(--muted); }
+  .note strong { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="brand">Zoltan Labs</p>
+    <h1>PLU/EAN hangos kereső</h1>
+    <p class="meta" id="meta"></p>
+  </header>
+  <div class="searchbar">
+    <div class="row-input">
+      <input id="q" type="search" placeholder="Terméknév, PLU vagy EAN kód"
+             autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+             enterkeyhint="search" aria-label="Keresés">
+      <button id="mic" class="mic" type="button" aria-label="Hangos keresés: nyomd meg, és mondd ki a termék nevét">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm6-4a1 1 0 1 1 2 0 8 8 0 0 1-7 7.94V21h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-2.06A8 8 0 0 1 4 11a1 1 0 1 1 2 0 6 6 0 0 0 12 0z"/></svg>
+      </button>
+    </div>
+    <p class="count" id="count" aria-live="polite"></p>
+  </div>
+  <div class="voice" id="voice">
+    <p class="vstatus" id="vstatus" aria-live="polite"></p>
+    <p class="vheard" id="vheard" hidden></p>
+    <div class="vres" id="vres" hidden></div>
+  </div>
+  <ul id="list"></ul>
+  <p class="note" id="note"></p>
+</div>
+<script>
+const DATA = [["","6415168","Alaszkai tőkehal, 400g"],["800","","Almás háromszög"],["987","","Almás-fahéjas fánk"],["33","80611","Ananász db"],["32","80609","Ananász korona nélkül"],["","6415119","Angus grillkolbász, 270g"],["","1693","Angus Szárazon érlelt (FGY) csontos lapos hátszín, kg, 1000g"],["41","80686","Arany kivi db"],["","6414057","Aranydurbincs (FGY), 540g"],["392","82676","Articsóka db"],["","215328","ASC/MSC Sushi Hajimari (FGY), 206,5g"],["","215327","ASC/MSC Sushi Hattatsu sushi (FGY), 323g"],["","80619","Avokádó 700g"],["34","80616","Avokádó db"],["","523711","BABY EINSTEIN Gyermek játékhangszer"],["","82193","Baby spenót 125g"],["600","","Baconos kenyérlángos"],["601","","Bajor koszorú lúgos tésztából, díszítés nélkül"],["1","80000","Banán"],["","80008","Banán fürt 5db-os"],["400","","Banános szeletek étcsokoládéval"],["","83008","Barna csiperkegomba 500g"],["200","82027","Batávia saláta gyökérrel db"],["","83076","Bazsalikom cserépben"],["801","","Belga csokis tekercs, 300g"],["802","","Belga csokis-meggyes párna"],["603","","Betyár pogácsa"],["","81672","Bio avokádó 2db"],["180","81510","Bio banán"],["","84460","Bio brokkoli 400g"],["","84660","Bio burgonya 1kg"],["","84549","Bio cherry fürtösparadicsom 400g"],["","81540","Bio citrom 500g"],["195","81536","Bio citrom db"],["","84653","Bio csiperkegomba 250g"],["","84545","Bio cukkini 500g"],["","84560","Bio datolya cherry paradicsom 250g"],["","84614","Bio fokhagyma 150g"],["","84587","Bio kaliforniai paprika mix 400g"],["","84602","Bio kápia paprika 180g"],["","81580","Bio körte 500g"],["","84449","Bio mini sárgarépa 200g"],["","81532","Bio narancs 1kg"],["","84628","Bio petrezselyemgyökér 400g"],["","81559","Bio pirosalma 600g"],["","84609","Bio sárgarépa 500g"],["191","","Bio sütőtök"],["789","","Bio uborka"],["","84535","Bio uborka db"],["","180392","Bio vegyes darálthús (FGY) 75% marha 25% sertés, 400g"],["","84635","Bio vákuumcsomagolt cékla 500g"],["","84665","Bio vöröshagyma 500g"],["","81685","Bio áfonya 125g"],["121","80321","Birsalma db"],["646","","BO Ham&Cheese lepény pulykasonkával"],["604","","Bolognai párna"],["","82923","Bordás kel 2db"],["804","","Briós tésztájú croissant, 85g"],["","82904","Brokkoli 500g"],["","82893","Brokkolini 150g"],["550","","Buci"],["666","","Burek sajtos töltelékkel, 150g (MM)"],["","83225","Burgonya 2,5kg hálós"],["352","83244","Burgonya 2kg hálós"],["567","","Burgonyás vekni kovásszal"],["605","","Börek spenóttal és sajttal"],["","129024","Bőrös lazacfilé, 4x125g"],["","7191","Bőrös lazacfilé, kg"],["160","","Cantaloupedinnye"],["","522580","CAT Férfi munkászokni"],["","6407064","Chef Select Halászlé harcsafilével, 1000g"],["","228605","Chef Select To Go Sushi family, 462,5g"],["","229316","Chef Select To Go Sushi, többféle, 190-200g"],["260","82380","Cherry fürtösparadicsom"],["","82388","Cherry fürtösparadicsom 500g (Strabena)"],["258","82519","Cherry paradicsom (Ardiles)"],["5","80160","Citrom"],["","80170","Citrom 500g"],["","80171","Citrom 750g"],["","567537","CLEANMAXX Akkumulátoros ciklon porszívó"],["","567540","CLEANMAXX Akkus kézi porszívó"],["989","","Cookie monster fánk"],["","521993","CRELANDO Ajándékcsomagolópapír"],["","521992","CRELANDO Ajándékcsomagolópapír"],["","521995","CRELANDO Ajándéktasak"],["","524885","CRELANDO Akrilfesték"],["","524968","CRELANDO Akvarellpapír / vázlattömb"],["","524891","CRELANDO Asztali festőállványkészlet"],["","524363","CRELANDO Festékkészlet"],["","524925","CRELANDO Festővászon"],["","524364","CRELANDO Kalligráfia készlet"],["","547003","CRELANDO LED-rajztábla"],["","524884","CRELANDO Prémium festőkoffer"],["","524368","CRELANDO Számozott festőkészlet / gyémántkirakó"],["","517403","CRELANDO Színes ceruza"],["","520962","CRIVIT Gyermek boxkészlet"],["","520963","CRIVIT Spektív távcső"],["806","","Croissant kelt tésztából vanília ízű töltelékkel"],["808","","Croissant, Créme-Brulée ízű töltelékkel"],["","82064","Crunchy saláta 80g"],["389","","Csemegekukorica"],["","82864","Csemegekukorica 400g"],["363","80769","Csicsóka"],["991","","Csillag alakú sütemény, karácsonyi dekorációval"],["381","83014","Csiperkegomba"],["","83020","Csiperkegomba 750g"],["","6418811","Csirkeláb, 700g"],["","9580","Csirkemell tokány, kg (FGY), 1000g"],["805","","Csokis croissant"],["992","","Csokis fánk, csokiszórással"],["809","","Csokoládés tekercs"],["372","82781","Csomós répa"],["543","","Császárbuci"],["291","82345","Cukkini"],["","82396","Cukorfalat paradicsom 200g"],["","58315","Cukorsüvegfenyő"],["369","82815","Cékla"],["","82825","Cékla csomagolt 500g"],["","80896","Datolya 1kg"],["","83832","Datolya cherry/fürtösparadicsom 300g"],["257","82405","Datolya paradicsom"],["","82411","Datolya paradicsom 500g"],["","82407","Datolya paradicsom pohárban 250g"],["37","80656","Datolyaszilva db"],["586","","Deluxe Hajdinás vadkovászos kenyér"],["591","","Deluxe Kovászos kenyér panettone-formában"],["872","","Deluxe Pisztáciás croissant, 98g (MM)"],["590","","Deluxe Rusztikus kovászos vekni, 550g"],["886","","Deluxe Répatorta muffin (MM), 117g"],["887","","Deluxe Sós karamellás-mogyorós (FGY)"],["551","","Deluxe Vadkovászos buci (MM), mogyorós"],["900","","Diós bejgli, 300g"],["810","","Dubai stílusú croissant"],["811","","Dupla csokis párna"],["523","","Durum baguette, 150g"],["508","","Durum kifli mákkal szórva, 90g (MM)"],["","935105","Díszanánász kerámiában"],["","55402","Díszített cukorsüvegfenyő"],["","5712","EH. Szabados tartású növendék (FGY) marhacomb"],["993","","Epres fánk színes szórással"],["","82660","Erőspaprika mix 100g"],["","517198","ESMARA MEN Férfi bordás atléta"],["","550652","ESMARA MEN Férfi bélelt szabadidőfelső"],["","522198","ESMARA MEN Férfi bélelt szabadidőnadrág"],["","522190","ESMARA MEN Férfi cargo nadrág"],["","522173","ESMARA MEN Férfi hosszú ujjú póló"],["","493773","ESMARA MEN Férfi házipapucs"],["","523959","ESMARA MEN Férfi házipapucs"],["","551551","ESMARA MEN Férfi kötött pulóver"],["","517329","ESMARA MEN Férfi papucs"],["","522652","ESMARA MEN Férfi polárpulóver"],["","522188","ESMARA MEN Férfi pulóver"],["","522186","ESMARA MEN Férfi steppelt thermo kabát"],["","550649","ESMARA MEN Férfi szabadidőruha"],["","522195","ESMARA Női alakformáló sztreccsnadrág"],["","521907","ESMARA Női atléta"],["","522172","ESMARA Női bordázott hosszú ujjú garbó"],["","522182","ESMARA Női bordázott pulóver"],["","522207","ESMARA Női kötött ruha"],["","522664","ESMARA Női kötött zokni / lábszármelegítő"],["","522167","ESMARA Női plüsskardigán"],["","523794","ESMARA Női plüsspizsama"],["","522203","ESMARA Női thermo harisnyanadrág"],["","521936","ESMARA Női thermo harisnyanadrág / leggings"],["814","","Fahéjas csiga"],["817","","Fahéjas tekercs"],["815","","Fahéjas tekercs csokoládéval, 95g"],["816","","Fahéjas tekercs, 130g"],["52","80747","Fairtrade Maracuja db"],["330","83376","Fehér hagyma"],["80","","Fehérszőlő"],["300","82955","Fejeskáposzta"],["204","","Fejessaláta db"],["202","82047","Fejessaláta gyökérrel db"],["","6418546","Fekete Capelin halikra (MM) 80g"],["262","83811","Fekete paradicsom"],["222","82805","Fekete retek"],["","551319","Foglalkoztató füzet"],["343","82711","Fokhagyma 3db"],["340","82706","Fokhagyma db"],["528","","Francia Baguette"],["","6401135","FRESH FISH TODAY Friss busaszeletek (FGY), 500g"],["","8357","FRESH FISH TODAY Friss pontyszeletek (FGY), 500g"],["","6417385","Fresh Fish Today Friss, afrikai harcsafilé (FGY) 600g"],["","7061","FRESH FISH TODAY Friss, egész pisztráng (FGY) (1522), kg"],["","9520","Friss csirke egészcomb (FGY), kg, 1000g"],["","2378","Friss darabolt sertéscomb (FGY) csont nélkül, ca. 1,2kg"],["","6400526","Friss hurkacsomag"],["","6408938","Friss pacal, 900g"],["","8118","Friss, hízott kacsa/liba bőrösháj (FGY) kb. 0,9-1kg, valós: 0,8-1,2"],["","1015881","Friss, panírozott (FGY) sertés és csirkemell szelet, 300g"],["","80735","Földicseresznye 100g"],["250","82465","Fürtösparadicsom"],["","6414669","Füstölt afrikai harcsa szeletek, 100g"],["","185460","Füstölt lazac, 220g"],["","83245","Főzni való burgonya 2,5kg Dpack"],["","83090","Fűszer mix 1 (2x rozmaring, 1x koriander, 1x kakukkfű, 1x petrezselyem, 1x oregánó, 2x menta)"],["","6415017","Gallicoop Pulyka darálthús, 1kg (FGY)"],["64","80915","Gesztenye"],["","80920","Gesztenye 500g"],["901","","Gesztenyés bejgli, 300g"],["818","","Gesztenyés táska étcsokoládés, 100g"],["","157235","GGN XXL Lazacfilé bőrrel (FGY), 8x125g"],["","83018","Gomba 500g"],["","80045","Grapefruit 3db"],["10","80040","Grapefruit piros"],["","8918","Grill Bites gyros (FGY), kg"],["","7300287","Grill&Fun Csevapcsicsa, 480g"],["","82435","Grillparadicsom 300g (Papaletto)"],["","125623","Grincsfa"],["122","80646","Gránátalma db"],["","551333","Gyermek foglalkoztatófüzet"],["","524547","Gyermek karácsonyi könyvek"],["608","","Gyros párna"],["54","82700","Gyömbér"],["925","","Gyömbéres citromos tekercs, 65g"],["167","80545","Gáliadinnye"],["173","","Görögdinnye"],["282","","Halloween tök lédig"],["252","82415","Hamburger paradicsom"],["","82574","Hazai hegyes erőspaprika 3db"],["71","","Hazai kék szilva"],["","82547","Hazai TV paprika 3db"],["","82541","Hazai TV paprika 500g"],["","3198","Hazám tyúkja egész csirke, 1kg"],["","82577","Hegyes erőspaprika 400g"],["230","82561","Hegyes erőspaprika db"],["286","82840","Hokkaido tök"],["","522212","HOT WHEELS / BARBIE Autó / Barbie baba"],["","524528","HOT WHEELS Kisautó"],["","524514","HOT WHEELS Kisautókészlet"],["","551030","HOT WHEELS Kisautókészlet"],["","524521","HOT WHEELS Kisautópálya-készlet"],["","6416440","Hámozott, főtt garnélarák (FGY), 150g"],["566","","Házi vekni"],["63","80925","Héjas dió"],["","1884","Húsfarm Bőrös csülök csont nélkül, kg"],["","1874","Húsfarm Bőrös, csontos hátsó csülök (FGY), (8914) ca. 1,5kg"],["","6416492","Húsfarm Csirke belsőmellfilé csíkok (FGY), 500g"],["","9810","Húsfarm Csirkemellfilé (FGY), kg, 1000g"],["","4456","Húsfarm Darabolt nyúlhús, 600g"],["","6406426","Húsfarm Egész csirkecomb filé bőr nélkül, 1kg"],["","6331","Húsfarm Friss alsócombfilé (FGY), kg, ca. 1 kg"],["","3271","Húsfarm Friss csirke alsó-felsőcomb mix (FGY), 1000g"],["","1916","Húsfarm Friss csirke alsócomb, 700g"],["","9525","Húsfarm Friss csirke farhát (FGY), kg, 1000g"],["","6415727","Húsfarm Friss csirke felsőcomb filé (FGY), 650g"],["","1994","Húsfarm Friss csirke felsőcomb, 700g"],["","6417399","Húsfarm Friss csirkemellfilé, felezett, 650g"],["","1849","Húsfarm Friss csirkemáj, 500g"],["","6412383","Húsfarm Friss csirkenyak, 500g"],["","1858","Húsfarm Friss csirkeszárny, 2 ízületes, 700g"],["","1373","Húsfarm Friss csirkeszárny, 2 ízületes, ca. 1 kg"],["","1850","Húsfarm Friss csirkezúza, 500g"],["","6400387","Húsfarm Friss disznótoros kóstoló, csípős, 400g"],["","6400883","Húsfarm Friss disznótoros kóstoló, ízesített, 400g"],["","1588","Húsfarm Friss egész csirke kizsigerelve"],["","7133","Húsfarm Friss felsőcombfilé (FGY) ca. 1kg, ca. 1kg"],["","6418834","Húsfarm Friss, fiatal (FGY) kacsacomb, 520g"],["","6418835","Húsfarm Friss, fiatal (FGY) kacsamellfilé bőrrel, 450g"],["","1803","Húsfarm Friss, szeletelt csirkemellfilé, 500g"],["","6406295","Húsfarm GMO-mentes combmix 700g"],["","6408920","Húsfarm GMO-mentes egészcombfilé bőr nélkül (FGY) 800g"],["","6406435","Húsfarm háztáji csirke levescsomag (FGY) GMO-mentes, 750g"],["","6406297","Húsfarm Háztáji csirkeszárny 2-ízületes GMO-mentes (FGY) 700g"],["","6417416","Húsfarm háztáji GMO-mentes 650g"],["","6403","Húsfarm Húsos csont (FGY), kg"],["","1608","Húsfarm Kockázott pulyka felsőcombfilé (FGY) 500g"],["","6406834","Húsfarm Körömpörkölt csomag (FGY), 2kg"],["","6414213","Húsfarm Marha hamburger 2x150g"],["","7987","Húsfarm Pulyka felsőcombfilé (FGY) bőr nélkül (0185) ca. 800g"],["","6409141","Húsfarm Pulyka máj (FGY) 500g"],["","6409134","Húsfarm Pulyka zúza (FGY) 500g"],["","9092","Húsfarm Sertés bőrös császár, ca. 0,8kg"],["","6405201","Húsfarm Sertés darálthús 20%, 1kg"],["","1592","Húsfarm Sertés darálthús 20%, 500g"],["","1694","Húsfarm Sertés darálthús 30%, 500g"],["","6400399","Húsfarm Sertés darálthús light, 7%, KÜL 500g"],["","6403381","Húsfarm Sertés gulyáshús combból (FGY) XXL, 1kg"],["","1935","Húsfarm Sertés gulyáshús lapockából, 500g"],["","2488","Húsfarm Sertés karaj lángol, kg"],["","4921","Húsfarm Sertés lapocka csont nélkül, ca. 1,1-1,3kg"],["","7401","Húsfarm Sertés szűzpecsenye, ca. 0,5kg"],["","7402","Húsfarm Sertés tarja csont nélkül, ca. 0,9-1,1kg"],["","7674","Húsfarm Sertésoldalas, ca. 1kg"],["","6032","Húsfarm Szarvas comb egész (FGY) ca. 500g"],["","6415694","Húsfarm Szarvas gulyás extra (FGY) 600g"],["","6400870","Húsfarm Szeletelt karaj light, 400g"],["","6401703","Húsfarm Szeletelt sertéskaraj, 400g"],["","1927","Húsfarm Szeletelt sertéstarja csont nélkül, 400g"],["","6034","Húsfarm Szeletelt sertéstarja csontos (FGY), kg"],["","5545","Húsfarm XXL Sertés darálthús 30%, 1000g"],["","6419986","Húsfarm XXL Szeletelt sertéskaraj, csont nélkül (FGY) 810g"],["","6419987","Húsfarm XXL Tarja, szeletelt (FGY) 800g"],["","6417105","Húsfarm Érlelt marhacomb Steak, 260g"],["","6417106","Húsfarm Érlelt marhanyak Steak, 260g"],["","6945","Ilekk törzs, kg, ca. 400g"],["","55362","Jácint kosárban"],["","520959","Játék gyermek hangszerszett"],["221","82811","Jégcsapretek db"],["207","82031","Jégsaláta db"],["588","","JÓkenyér Ünnepi kovászos kenyér, 500g"],["821","","Kakaós csiga"],["858","","Kakaós csiga teljes kiőrlésű"],["866","","Kakaós kocka, 130g"],["854","","Kakaós zserbós tekercs, 100g"],["234","82615","Kaliforniai paprika"],["","82586","Kaliforniai paprika mix 500g"],["","9513","Karaj csont nélkül, darabolt (FGY), kg, 800-1300g"],["366","82735","Karalábé db"],["892","","Kardamom-fahéjas csomó, 200g (MM)"],["308","82876","Karfiol db"],["","136035","Karácsonyi csokor"],["","131276","Karácsonyi fenyő díszkosárban"],["","143513","Karácsonyi orchidea"],["","146972","Karácsonyi rénszarvas"],["","55339","Karácsonyi rózsa"],["","55370","Karácsonyi örökzöldek"],["","82931","Kelbimbó 500g"],["303","82960","Kelkáposzta"],["","8303","Kistestű tyúk, kg"],["","80682","Kivi 1kg"],["40","80676","Kivi db"],["","82438","Koktél fürtösparadicsom 500g"],["610","","Kolbászos tekercs"],["","1758","Kométa csontos császárszalonna, kg, ca. 1,4kg"],["","6405301","Kométa Gyors vacsora sertés húsgolyó, magyaros, 360g"],["","6405302","Kométa Gyors vacsora sertés húsgolyó, natúr, 360g"],["","6418959","Kométa sertéscomb csont nélkül, szeletelt (FGY) 600g"],["405","","Konafetto Bianco tejkrémmel töltött ostyarúd"],["","92929","Korallvirág karácsonyi kerámiában"],["270","","Kovászolni való uborka"],["570","","Kovászos búzakenyér"],["571","","Kovászos cipó"],["865","","Kovászos croissant sárgabaracklekvárral"],["587","","Kovászos durum vekni"],["613","","Kovászos krémsajtos pogácsa"],["","78211","Krizantém csokor"],["135","80631","Krémalma db"],["529","","Kukoricás bagett, 250g"],["","80063","Kumkvat/Törpemandarin 250g"],["","82637","Kápia paprika 500g"],["84","","Kékszőlő"],["","146710","Kétszínű karácsonyi kaktusz"],["275","82231","Kígyóuborka db"],["305","82910","Kínai kel"],["42","80696","Kókuszdió db"],["918","","Kókuszkocka, 80g"],["","80281","Körte 1kg"],["141","80275","Körte Alejandrina"],["142","80329","Körte Conference"],["147","81293","Körte Lucas"],["151","81307","Körte Packhams"],["153","80298","Körte Piros"],["149","","Körte Viloms lédig"],["150","80285","Körte, Bosckobak"],["","82987","Laskagomba 300g"],["","6414756","Lazacpisztráng, 215g (FGY)"],["","82651","Lecsópaprika 750g"],["","551421","LEGO Építőjáték"],["576","","Lepénykenyér, 100g"],["","80117","Leveles mandarin 750g"],["","3392","Levescsomag Marha (szegy, oldalas, húsos csont, velős csont) (FGY), kg"],["","7021","Levescsomag, ca. 700g"],["","82333","Leveszöldség 1kg"],["","82378","Leveszöldség 800g"],["","522222","LEXIBOOK Bluetooth® fejhallgató"],["577","","Light kocka"],["331","83345","Lilahagyma"],["","83347","Lilahagyma 3db"],["","83350","Lilahagyma 500g"],["","79946","Liliom csokor"],["6","80066","Lime citrom db"],["208","","Lollo bionda saláta gyökérrel"],["","187095","Lucfenyő fém vödröcskében"],["","539254","LUPILU / ESMARA KIDS Kisgyermek / gyermek pizsama"],["","539255","LUPILU / ESMARA KIDS Kisgyermek / gyermek pizsama"],["","524960","LUPILU Asztali játék"],["","524560","LUPILU Baba kombidressz"],["","524557","LUPILU Biopamut baba zokni"],["","539622","LUPILU Játéksátor"],["","523970","LUPILU Lebegő focilabda"],["","551517","LUPILU Monster trucks Big Rigs autó"],["","524953","LUPILU Távirányítós autó"],["","551410","MAD MONKEY Retro slim játékkonzol"],["","82051","Madársaláta 125g"],["81","","Magnélküli fehérszőlő"],["","80505","Magnélküli fehérszőlő 500g"],["","80485","Magnélküli pirosszőlő 500g"],["174","","Magszegény görögdinnye"],["547","","Magvas császárbuci teljes kiőrlésű"],["351","","Magyar piros újburgonya lédig"],["12","80085","Mandarin"],["","80092","Mandarin 2,3kg"],["","80935","Mandula"],["46","80711","Mangó db"],["","6416641","Marha comb szelet, 500g"],["","6416639","Marha darálthús, 500g"],["","6416638","Marha gulyáshús lapockából, 500g"],["","6418330","Marha Hamburger pogácsa (FGY), 300g"],["","1963","Marha lábszár, kg (FGY), 1000g"],["","1988","Marha rostélyos, kg (FGY), 1000g"],["","6414058","Marinblu Fehér garnéla, 300g"],["","6414059","Marinblu Tintahalkarikák bundában, 220g"],["","538423","MASTERPRO Alumíniumserpenyő"],["","523261","MASTERPRO Sütőpapír forrólevegős fritőzhöz"],["","538427","MASTERPRO Wokserpenyő"],["579","","Mediterrán ciabatta fehér"],["578","","Mediterrán ciabatta olívás"],["","80891","Medjoul datolya 1kg"],["615","","Medvesajtos párna"],["827","","Meggyes-mákos rétes"],["","134924","Mikulásvirág"],["408","","Milky Splash Tejkrémmel töltött karamella"],["930","","Mini epres-vaníliás, kg"],["176","80537","Mini görögdinnye"],["664","","Mini Hot-dog, kg"],["929","","Mini kakaós csiga, kg"],["927","","Mini pisztáciás csiga, kg"],["617","","Mini pizza-fánk krémsajtos töltelékkel"],["","83798","Mini ördögszekér gomba 250g"],["831","","Mogyorókrémes croissant"],["862","","Mogyorós kocka, 140g"],["997","","Mogyorós töltött fánk"],["","9916","Mowi bőrös lazacfilé (FGY), kg, ca. 0,9-1,3kg"],["","145229","MSC Alaszkai tőkehalfilé bundában, 280g"],["870","","Muffin, 80g"],["212","","Multicolor saláta"],["","83875","Multicolor-Lollosaláta Mix"],["284","","Muskotályos sütőtök"],["902","","Mákos bejgli, 300g"],["824","","Mákos búrkifli"],["825","","Mákos guba"],["","80835","Málna 125g"],["254","82452","Málna paradicsom"],["979","","Málnavelővel töltött fánk, 110g (MM)"],["210","","Mángold db"],["171","80551","Mézdinnye db"],["830","","Mézeskalács fűszeres tekercs, 65g"],["7","","Nagy méretű citrom"],["21","80134","Nagy méretű narancs"],["20","80135","Narancs"],["","80142","Narancs 2kg"],["","80143","Narancs 3kg"],["148","80316","Nashi körte db"],["93","80380","Nektarin"],["502","","Nosztalgia kifli"],["504","","Nosztalgia kifli sajttal"],["512","","Nosztalgia kifli teljes kiőrlésű"],["580","","Nosztalgia vekni kovásszal"],["835","","Nugátos leveles tészta, 90g"],["","521866","Női / férfi mintás zokni"],["","522197","Női / férfi thermo zokni"],["510","","Olívás stangli, 80g"],["293","82180","Padlizsán"],["306","","Pak Choi db"],["","6418926","Panírozott csirkemellfilé, 500g"],["","82488","Paradicsom 1kg"],["","508262","PARKSIDE Alátámasztó bak"],["","522591","PARKSIDE Anya- / csavarkészlet"],["","524982","PARKSIDE Bit- és csavarhúzó készlet"],["","509609","PARKSIDE Bütüző- és gérvágó fűrész"],["","536716","PARKSIDE Csavarkészlet"],["","509765","PARKSIDE Csiszolóblokk / csiszolópapír-készlet"],["","521503","PARKSIDE Dugókulcskészlet, 94 részes"],["","528033","PARKSIDE Ecsetkészlet"],["","524957","PARKSIDE Egykezes szorító készlet"],["","525530","PARKSIDE Elektromos tűzőgép és szögbelövő"],["","524188","PARKSIDE Férfi bélelt munkásnadrág"],["","527737","PARKSIDE Fúró szerszámtartozék"],["","523348","PARKSIDE Fúrószár- és bitkészlet"],["","522599","PARKSIDE Görgőkészlet"],["","487571","PARKSIDE Hamuporszívó"],["","521485","PARKSIDE Háztartási alumíniumlétra"],["","509738","PARKSIDE Kardfűrész"],["","550364","PARKSIDE Keretszorító / sarokszorító"],["","524199","PARKSIDE Kovács üllő"],["","522602","PARKSIDE Lakkspray"],["","550419","PARKSIDE Laminált- és parkettajavító fatapasz"],["","522592","PARKSIDE Laposvésőkészlet"],["","520541","PARKSIDE PERFORMANCE Prémium excentercsiszoló"],["","522590","PARKSIDE PERFORMANCE Prémium LED-munkalámpa"],["","550457","PARKSIDE PERFORMANCE Prémium parkettatömítő / szerelőragasztó"],["","524950","PARKSIDE Speciális fúrószárkészlet"],["","522583","PARKSIDE Szúrófűrész"],["290","","Patisszon"],["374","82800","Petrezselyemgyökér"],["","82804","Petrezselyemgyökér 500g"],["375","82803","Petrezselyemgyökér zölddel csomó"],["","522016","PHILIPS Automata kávéfőző, EP0824/00"],["","522029","PHILIPS Kézi mixer, HR3740/00"],["","537889","PHILIPS Turmixgép, HR2041/41"],["","526330","PHILIPS Vízforraló, HD9318/10"],["","6408948","Pick Sertés darálthús, GMO mentes, 600g"],["","6408950","Pick Sertés szeletelt tarja, 500g"],["","7791","Pick Sertésoldalas, GMO-mentes, kg"],["581","","Pilisi kovászos cipó"],["106","81278","Piros alma Evelina"],["113","","Piros alma Pinova"],["350","83235","Piros burgonya"],["","83386","Piros burgonya 5kg"],["236","82630","Piros hegyes paprika"],["","80688","Piros húsú kivi 3db"],["31","80057","Piros pomelo db"],["","80229","Pirosalma 1,5kg"],["3438","","Pirosalma Ambrosia"],["103","81281","Pirosalma Braeburn"],["104","80206","Pirosalma Crimson Snow"],["","80219","Pirosalma csomagolt 4db"],["107","80254","Pirosalma Fuji"],["108","80317","Pirosalma Gala"],["110","80245","Pirosalma Idared"],["111","80335","Pirosalma Jonagold"],["112","80210","Pirosalma Pink Lady"],["114","80256","Pirosalma Red Chief"],["3079","80334","Pirosalma Shampion"],["118","","Pirosalma ömlesztett"],["101","81275","Pirosalma, Ambrosia"],["115","81329","Pirosalma, Cosmic Crisp"],["82","80490","Pirosszőlő"],["838","","Pisztáciás tekercs pisztácia bevonóval"],["931","","Pisztáciás-vaníliás rúd, 100g"],["621","","Pizzás csiga"],["623","","Pizzás-sonkás háromszög"],["","521620","PLAY-DOH Gyurmajátékkészlet"],["624","","Pogácsa sajttal"],["30","80056","Pomelo db"],["233","","Pritamin paprika"],["","1700","Pulykadarálthús, 500g"],["","6908","Pulykamellfilé, kg"],["","1589","Pulykanyak, kg"],["","9381","Pulykazúza, kg"],["923","","Pumpkin Spice csiga, 100g"],["505","","Pur Pur stangli teljes kiőrlésű"],["337","82256","Póréhagyma db"],["","82277","Retek 300g"],["220","82275","Retek csomós"],["399","","Rettertüte"],["","6418919","Roppant Shanghai csirke (FGY), 400g"],["401","","Roshen Candy Nut Karamellás és földimogyorós édesség"],["407","","Roshen Korivka karamell"],["","82135","Rucola saláta 125g"],["919","","Rákóczi túrós Roll, 150g"],["562","","Régi idők roppanós kenyere"],["214","82126","Római saláta db"],["","169469","Rózsa-Viola csokor"],["","69752","Rózsacsokor"],["","69751","Rózsacsokor 9 szál"],["626","","Sajtkrémes zöldfűszeres tekercs"],["654","","Sajtos perec"],["507","","Sajtos snack rúd"],["629","","Sajtos-sonkás croissant"],["96","","Sajttekercs myzithra és feta sajttal, 90g"],["","82831","Salottahagyma 250g"],["","82157","Saláta mix 125g"],["","83293","Salátaburgonya 1,5kg Dpack"],["272","82225","Salátauborka"],["92","","Saturn barack"],["","228673","Select & Go Hosomaki Sushi, 132-135g"],["","228648","Select & Go Sushi 2 főre, 323,5g"],["","228668","Select & Go Sushi GGN (FGY) Wraps SK1, 210g"],["","152782","Select&Go Prémium Sushi (FGY) többféle, SK23, 155-185g"],["359","","Serpenyős burgonya"],["","83380","Serpenyős burgonya 1kg"],["","6414036","Sertés kockázott (FGY) zsírszalonna, 1,5kg"],["","6416042","Sertés-marha cevapcsicsa, 360g"],["","6416043","Sertés-marha hamburger, 250g"],["","1023628","Sertésgulyás lapockából (FGY), 1000g"],["631","","Sertésvirslis párna"],["","524945","SILVERCREST Alumíniumöntvény párolóserpenyő"],["","520495","SILVERCREST Alumíniumöntvény serpenyő"],["","525595","SILVERCREST Alumíniumöntvény serpenyő"],["","467257","SILVERCREST Digitális forrólevegős fritőz"],["","540859","SILVERCREST Digitális mérőpohár"],["","525755","SILVERCREST Dupla zónás forrólevegős fritőz"],["","539910","SILVERCREST Elektromos só- / borsőrlő"],["","523270","SILVERCREST Forgatható fűszertartó"],["","500551","SILVERCREST Frissentartó-dobozkészlet"],["","519924","SILVERCREST Frissentartódobozkészlet"],["","540096","SILVERCREST Főzőedény-rendszerező / fedőtartó"],["","521359","SILVERCREST Kenyértartó"],["","496421","SILVERCREST Konyhai aprító"],["","525692","SILVERCREST Kés élvédővel"],["","540329","SILVERCREST Kínálótál"],["","521428","SILVERCREST Melegítőtál"],["","525420","SILVERCREST Mosogatószűrő"],["","524889","SILVERCREST Nemesacél evőeszközkészlet"],["","524908","SILVERCREST Nemesacél kukta"],["","523507","SILVERCREST Nemesacél turmixgép"],["","524922","SILVERCREST Nemesacél vízforraló"],["","525186","SILVERCREST Prémium konyhai nemesacél aprító"],["","523494","SILVERCREST Prémium nemesacél edénykészlet"],["","524863","SILVERCREST Prémium nemesacél főzőedénykészlet"],["","540646","SILVERCREST Prémium nemesacél serpenyő"],["","537582","SILVERCREST Prémium teafőző"],["","527422","SILVERCREST Prémium tűzhelyfedőlap"],["","521424","SILVERCREST Prémium zománcozott sütőforma"],["","521427","SILVERCREST Raclette grill"],["","507963","SILVERCREST Torta- / ételtartó"],["","524225","SILVERCREST Turmixgép főzőfunkcióval"],["","508370","SILVERCREST Vágó- és tálalódeszka"],["","82241","Snack uborka 250g"],["582","","Sokmagvas cipó"],["","134365","Sokszínű rózsacsokor"],["632","","Sonkás pizza, 150g (MM)"],["633","","Sonkás-goudás buci"],["895","","Spekulatius krémes croissant (MM), 90g"],["","82319","Spenót 500g"],["","83024","Szeletelt csiperkegomba 250g"],["","6418298","Szeletelt csirkemell (FGY) 500g"],["72","80410","Szilva Japán"],["841","","Szilvás pur pur batyu"],["","520961","Szintetizátor kezdőknek"],["","9801","Szárazon érlelt Tomahawk, kg (FGY), 1000g"],["","80899","Szárított füge 400g"],["","80894","Szárított sárgabarack 200g"],["","551324","Színező"],["","82150","Szívsaláta 2db"],["","80475","Szőlő mix 500g"],["357","83265","Sárga burgonya"],["839","","Sárgabarackos-túrós párna"],["371","82755","Sárgarépa"],["","82761","Sárgarépa 1kg"],["","82763","Sárgarépa 2kg"],["","83275","Sütni való burgonya 2,5kg Dpack"],["283","82680","Sütőtök"],["921","","Sütőtökös-mákos tekercs narancs mártással"],["","6415902","Tilápia filé (FGY), 250g"],["867","","Toffee Muffin, 80g"],["","82446","Tojásparadicsom 500g"],["376","82750","Torma"],["","522582","TRONIC Elosztó"],["","69758","Tulipán csokor"],["238","82535","TV paprika"],["999","","Töltött fánk"],["843","","Túrós táska"],["844","","Túrós-csokis párna"],["635","","Túrós-Ricottás Omlós Pogácsa, kg"],["882","","Vajas briós cukorszórattal"],["845","","Vajas croissant"],["846","","Vajas fonott kalács, 250g"],["223","82743","Vajretek db"],["926","","Vaníliás batyu étcsokoládépehellyel"],["","143251","Vegyes csokor"],["","6419852","Vegyes darálthús (FGY) (60% sertés, 40% marha), 1kg"],["409","","Vegyes zselés bonbon"],["","525601","VILEDA Takarítóeszközök"],["","550305","VILEDA Takarítóeszközök"],["","525610","VILEDA Ultramax ONE felmosószett"],["638","","Virslis croissant"],["851","","Vitajó aranygaluska csiga, 100g (MM)"],["","83067","Vágott fűszernövények (metélőpetrezselyem, bazsalikom)"],["","83086","Vágott koriander 40g"],["","83096","Vágott petrezselyem 200g"],["888","","Vörös bársony muffin, 100g"],["","6417041","Vörös tonhalfilé, 180g"],["320","83325","Vöröshagyma"],["323","83331","Vöröshagyma 1kg"],["325","83333","Vöröshagyma 2kg"],["328","83327","Vöröshagyma 3db"],["302","82945","Vöröskáposzta"],["","506511","W5 Konyharuhaszett"],["402","","Wawel Fresh&Fruity savanyú zselés"],["403","","Wawel Fresh&Fruity zselés cukor"],["589","","Wellness cipó, 200g"],["75","","XXL Belgacsokoládés párna, 120g"],["868","","XXL Croissant, 100g"],["920","","XXL Duplacsokis párna, 120g"],["896","","XXL kakaós csiga"],["665","","XXL Sonkás-kukoricás pizza, 200g"],["899","","XXL Sárgabarackos-túrós párna, 120g"],["78","","XXL virslis párna, 130g"],["364","82720","Zeller"],["","82869","Zeller Snack 200g"],["365","82725","Zeller zölddel db"],["","82846","Zellerszár db"],["130","80185","Zöldalma Golden"],["132","80332","Zöldalma Granny Smith"],["","80820","Áfonya 125g"],["","80818","Áfonya 400g"],["","3096","Édes-chilis ízű csirkemellfilé (FGY), kg, 1000g"],["361","80755","Édesburgonya"],["393","82690","Édeskömény"],["","80620","Érett Avokádó 2db"],["","80715","Érett mangó 2db"],["658","","Óriás hot dog, 150g"],["","146705","Óriás karácsonyi kaktusz"],["256","82500","Ökörszív paradicsom"],["","187091","Örökzöld kerámiában"],["","935472","Örökzöldek karácsonyi kaspóban"],["","123426","Örökzöldek karácsonyi zsákban"],["","92928","Örökzöldek Télapó figurás kaspóban"],["332","82236","Újhagyma csomós"],["","60164","Ünnepi csokor"],["","143248","Őszi vegyes csokor"],["90","80395","Őszibarack"]];
+const BUILT = "2026. 12. 16.";
+const LIMIT = 60;
+const VOICE_LIMIT = 12;
+
+// <logic>
+function norm(s) {
+  return s.normalize("NFD").replace(/[\u0300-\u036f\u200b-\u200d\u2060\ufeff\u00ad]/g, "").toLowerCase()
+          .replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+// Mértékegység-szavak: a bemondott „pomelo” egyezzen a „Pomelo db” névvel.
+const UNIT_WORDS = new Set(["db", "kg", "ledig"]);
+function core(key) { return key.split(" ").filter(t => !UNIT_WORDS.has(t)).join(" "); }
+
+const items = DATA.map(([plu, art, name]) => {
+  const key = norm(name);
+  return { plu, art, name, key, core: core(key), codes: [plu, art].filter(Boolean) };
+});
+
+// Begépelt keresés (név, PLU vagy cikkszám) – változatlan működés.
+function score(it, nq, tokens, numeric) {
+  if (it.key === nq) return 0;
+  if (numeric && it.codes.includes(nq)) return 0;
+  if (numeric && it.codes.some(c => c.startsWith(nq))) return 1;
+  if (it.key.startsWith(nq)) return 1;
+  if (it.key.includes(" " + nq)) return 2;
+  if (tokens.every(t => it.key.startsWith(t) || it.key.includes(" " + t))) return 3;
+  if (tokens.every(t => it.key.includes(t))) return 4;
+  if (numeric && nq.length >= 3 && it.codes.some(c => c.includes(nq))) return 5;
+  return -1;
+}
+
+// Hangos keresés: KIZÁRÓLAG terméknév alapján (a kódok nem számítanak).
+function nameScore(it, nq, nqCore, tokens) {
+  if (it.key === nq || it.core === nqCore) return 0;
+  if (it.key.startsWith(nq)) return 1;
+  if (it.key.includes(" " + nq)) return 2;
+  if (tokens.every(t => it.key.startsWith(t) || it.key.includes(" " + t))) return 3;
+  if (tokens.every(t => it.key.includes(t))) return 4;
+  return -1;
+}
+
+// A bemondott szöveg csak szám / összeg / kód? Akkor nem terméknév → hanggal nem kereshető.
+const NUM_WORD = /^(?:nulla|egy|ketto|ket|harom|negy|ot|hat|het|nyolc|kilenc|tiz|tizen|husz|huszon|harminc|negyven|otven|hatvan|hetven|nyolcvan|kilencven|szaz|ezer|forint|ft|euro|eur|plu|ean|kod|cikkszam|ar)+$/;
+function isNumericOnly(nq) {
+  const tokens = nq.split(" ").filter(Boolean);
+  return tokens.length > 0 && tokens.every(t => /^\d+$/.test(t) || NUM_WORD.test(t));
+}
+
+function voiceSearch(text) {
+  const nq = norm(text);
+  if (!nq) return { kind: "empty" };
+  if (isNumericOnly(nq)) return { kind: "numeric" };
+  const tokens = nq.split(" ");
+  const nqCore = core(nq);
+  const hits = [];
+  for (const it of items) {
+    const s = nameScore(it, nq, nqCore, tokens);
+    if (s >= 0) hits.push([s, it]);
+  }
+  hits.sort((a, b) => a[0] - b[0]);
+  if (!hits.length) return { kind: "none" };
+  const list = hits.map(h => h[1]);
+  const exact = hits.filter(h => h[0] === 0).map(h => h[1]);
+  if (exact.length === 1) return { kind: "one", item: exact[0], list };      // pontosan egy névazonos
+  if (!exact.length && list.length === 1) return { kind: "one", item: list[0], list };
+  return { kind: "many", list };                                              // nem választunk helyette
+}
+
+// Mi mondható fel egy termékről? PLU van → csak a PLU; nincs → a cikkszám (EAN).
+function speakable(it) {
+  if (it.plu) return { code: it.plu, mode: "number" };
+  const arts = it.art.split(" / ").map(s => s.trim()).filter(Boolean);
+  if (arts.length === 1) return { code: arts[0], mode: "digits" };
+  return { choices: arts };                                                   // több cikkszám: választani kell
+}
+
+// A felolvasott szöveg: csak számjegyek. A PLU egy számként (330), a cikkszám számjegyenként.
+function speechText(code, mode) {
+  if (!/^\d+$/.test(code)) return null;
+  return mode === "number" ? code : code.split("").join(" ");
+}
+// </logic>
+
+const $q = document.getElementById("q");
+const $list = document.getElementById("list");
+const $count = document.getElementById("count");
+const $note = document.getElementById("note");
+const $mic = document.getElementById("mic");
+const $vstatus = document.getElementById("vstatus");
+const $vheard = document.getElementById("vheard");
+const $vres = document.getElementById("vres");
+document.getElementById("meta").textContent = items.length + " termék, frissítve: " + BUILT;
+
+const HINT = "Nyomd meg a mikrofont, és mondd ki a termék nevét.";
+
+function codesBox(it) {
+  const box = document.createElement("span");
+  const both = it.plu && it.art;
+  box.className = both ? "codes two" : "codes";
+  for (const [cap, val] of [["PLU", it.plu], ["Cikkszám", it.art]]) {
+    if (!val) continue;
+    const c = document.createElement("span");
+    c.className = "code";
+    if (both) { const l = document.createElement("small"); l.textContent = cap; c.appendChild(l); }
+    const v = document.createElement("span");
+    v.className = "plu";
+    v.textContent = val;
+    c.appendChild(v);
+    box.appendChild(c);
+  }
+  return box;
+}
+
+function renderRows(arr, onPick, selected) {
+  $list.replaceChildren();
+  const frag = document.createDocumentFragment();
+  for (const it of arr) {
+    const li = document.createElement("li");
+    const n = document.createElement("span");
+    n.className = "name";
+    n.textContent = it.name;
+    li.append(n, codesBox(it));
+    if (onPick) {
+      li.className = "pick" + (it === selected ? " sel" : "");
+      li.tabIndex = 0;
+      li.setAttribute("role", "button");
+      li.addEventListener("click", () => onPick(it));
+      li.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(it); } });
+    }
+    frag.appendChild(li);
+  }
+  $list.appendChild(frag);
+}
+
+// ---------- begépelt keresés ----------
+function renderTyped() {
+  const raw = $q.value;
+  const nq = norm(raw);
+  clearVoice();
+  $list.replaceChildren();
+  $note.replaceChildren();
+  if (!nq) {
+    $count.textContent = "";
+    $vstatus.textContent = SR ? HINT : "";
+    const p = document.createElement("span");
+    p.innerHTML = "Kezdj el gépelni egy <strong>terméknevet</strong>, vagy írj be egy <strong>PLU/EAN kódot</strong>. Az ékezetek nem számítanak.";
+    $note.appendChild(p);
+    return;
+  }
+  $vstatus.textContent = "";
+  const tokens = nq.split(" ");
+  const numeric = /^\d+$/.test(nq);
+  const hits = [];
+  for (const it of items) {
+    const s = score(it, nq, tokens, numeric);
+    if (s >= 0) hits.push([s, it]);
+  }
+  hits.sort((a, b) => a[0] - b[0]);
+  if (!hits.length) {
+    $count.textContent = "Nincs találat";
+    $note.textContent = "Nincs találat erre: „" + raw.trim() + "”. Próbáld rövidebben vagy más szóval.";
+    return;
+  }
+  renderRows(hits.slice(0, LIMIT).map(h => h[1]), null, null);
+  $count.textContent = hits.length > LIMIT
+    ? hits.length + " találat, az első " + LIMIT + " látszik. Írj még egy szót a szűkítéshez."
+    : hits.length + " találat";
+}
+$q.addEventListener("input", renderTyped);
+$q.addEventListener("keydown", e => { if (e.key === "Enter") $q.blur(); });
+
+// ---------- felolvasás ----------
+let huVoice = null;
+const canSpeak = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+function pickVoice() {
+  if (!canSpeak) return;
+  huVoice = speechSynthesis.getVoices().find(v => /^hu/i.test(v.lang)) || null;
+}
+if (canSpeak) {
+  pickVoice();
+  speechSynthesis.addEventListener("voiceschanged", pickVoice);
+}
+
+// Az egyetlen hely, ahol a készülék beszél: kizárólag számjegyet és szóközt fogad el.
+function say(text) {
+  if (!/^[0-9 ]+$/.test(text)) return false;
+  if (!canSpeak) { setStatus("Ez a böngésző nem tud felolvasni. Az azonosító a képernyőn látszik.", "warn"); return false; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "hu-HU";
+  if (huVoice) u.voice = huVoice;
+  u.rate = 0.9;
+  speechSynthesis.speak(u);
+  if (!huVoice && speechSynthesis.getVoices().length) {
+    setStatus("Nincs magyar hang a készüléken, a felolvasás pontatlan lehet. Az azonosító a képernyőn látszik.", "warn");
+  }
+  return true;
+}
+
+function speakCode(code, mode) {
+  const t = speechText(code, mode);
+  if (t === null) { setStatus("Ez az azonosító nem olvasható fel (nem csak számjegy). Nézd a képernyőt.", "warn"); return; }
+  say(t);
+}
+
+// ---------- hangos keresés: állapot és megjelenítés ----------
+function setStatus(text, kind) {
+  $vstatus.textContent = text || "";
+  $vstatus.className = "vstatus" + (kind ? " " + kind : "");
+}
+function clearVoice() {
+  if (canSpeak) speechSynthesis.cancel();
+  $vres.hidden = true; $vres.replaceChildren();
+  $vheard.hidden = true; $vheard.textContent = "";
+}
+function showHeard(text, interim) {
+  $vheard.hidden = false;
+  $vheard.replaceChildren();
+  $vheard.append(interim ? "Hallom: " : "Értettem: ");
+  const b = document.createElement("b");
+  b.textContent = "„" + text + "”";
+  $vheard.appendChild(b);
+}
+
+function button(label, cls, fn) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  if (cls) b.className = cls;
+  b.addEventListener("click", fn);
+  return b;
+}
+
+function showResult(it, list) {
+  const sp = speakable(it);
+  $vres.hidden = false;
+  $vres.replaceChildren();
+  const name = document.createElement("div");
+  name.className = "vname";
+  name.textContent = it.name;                 // a név csak a képernyőn látszik
+  $vres.appendChild(name);
+  if (sp.choices) {
+    const ask = document.createElement("div");
+    ask.className = "vask";
+    ask.textContent = "Ennek a terméknek több cikkszáma van. Melyiket olvassam fel?";
+    const btns = document.createElement("div");
+    btns.className = "vbtns";
+    for (const c of sp.choices) btns.appendChild(button(c, "", () => speakCode(c, "digits")));
+    $vres.append(ask, btns);
+    setStatus("Válassz cikkszámot.", "live");
+  } else {
+    const big = document.createElement("div");
+    big.className = "vcode";
+    big.textContent = sp.code;
+    const btns = document.createElement("div");
+    btns.className = "vbtns";
+    btns.appendChild(button("Felolvas újra", "small", () => speakCode(sp.code, sp.mode)));
+    $vres.append(big, btns);
+    setStatus("", "");
+    speakCode(sp.code, sp.mode);
+  }
+  renderRows(list.slice(0, VOICE_LIMIT), pick => showResult(pick, list), it);
+}
+
+function applyVoiceResult(res, heardText) {
+  $note.replaceChildren();
+  $q.value = "";
+  clearVoice();
+  showHeard(heardText, false);
+  if (res.kind === "numeric") {
+    $list.replaceChildren();
+    $count.textContent = "";
+    setStatus("Hanggal csak terméknévre lehet keresni. PLU- vagy EAN-kódot, árat gépeléssel keress.", "warn");
+  } else if (res.kind === "none" || res.kind === "empty") {
+    $list.replaceChildren();
+    $count.textContent = "Nincs találat";
+    setStatus("Nincs ilyen termék. Nyomd meg újra a mikrofont, vagy gépeld be a nevét.", "warn");
+  } else if (res.kind === "one") {
+    $count.textContent = res.list.length > 1 ? res.list.length + " találat, a pontos egyezés kiválasztva" : "1 találat";
+    showResult(res.item, res.list);
+  } else {
+    $count.textContent = res.list.length + " találat";
+    renderRows(res.list.slice(0, VOICE_LIMIT), it => showResult(it, res.list), null);
+    setStatus("Több találat van. Koppints arra, amelyiket keresed.", "live");
+    if (res.list.length > VOICE_LIMIT) $note.textContent = "Az első " + VOICE_LIMIT + " látszik. Mondj pontosabb nevet.";
+  }
+}
+
+// ---------- beszédfelismerés (csak gombnyomásra) ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false, watchdog = null;
+
+function setMic(state) {
+  $mic.classList.toggle("listening", state === "listening");
+  $mic.classList.toggle("off", state === "off");
+  $mic.setAttribute("aria-label", state === "listening"
+    ? "Hallgatlak. Koppints a megszakításhoz."
+    : "Hangos keresés: nyomd meg, és mondd ki a termék nevét");
+}
+
+const ERRORS = {
+  "not-allowed": "A mikrofon használata le van tiltva. Engedélyezd a böngészőben (a címsor melletti lakat → Mikrofon), majd próbáld újra.",
+  "service-not-allowed": "A mikrofon használata le van tiltva. Engedélyezd a böngészőben (a címsor melletti lakat → Mikrofon), majd próbáld újra.",
+  "no-speech": "Nem hallottam semmit. Nyomd meg újra a mikrofont.",
+  "audio-capture": "Nem találok mikrofont ezen az eszközön.",
+  "network": "A beszédfelismeréshez internetkapcsolat kell.",
+  "language-not-supported": "Ez a böngésző nem támogatja a magyar beszédfelismerést."
+};
+
+function finish(alts) {
+  const first = alts[0] || "";
+  if (isNumericOnly(norm(first))) { applyVoiceResult({ kind: "numeric" }, first); return; }
+  for (const t of alts) {                        // az első olyan változat, amelyre van találat
+    const r = voiceSearch(t);
+    if (r.kind === "one" || r.kind === "many") { applyVoiceResult(r, t); return; }
+  }
+  applyVoiceResult({ kind: "none" }, first);
+}
+
+function startListening() {
+  if (!SR) {
+    setStatus("A hangvezérlés ebben a böngészőben nem érhető el. Használj Chrome-ot vagy Edge-et. Gépelve ugyanúgy tudsz keresni.", "warn");
+    return;
+  }
+  if (listening) { try { rec.abort(); } catch (e) {} return; }
+  clearVoice();
+  $list.replaceChildren(); $note.replaceChildren(); $count.textContent = "";
+  $q.blur();
+  let finals = null, last = "", err = null;
+  rec = new SR();
+  rec.lang = "hu-HU";
+  rec.continuous = false;               // egyetlen mondat, utána magától leáll
+  rec.interimResults = true;
+  rec.maxAlternatives = 5;
+  rec.onstart = () => {
+    listening = true; setMic("listening"); setStatus("Hallgatlak… mondd ki a termék nevét.", "live");
+    watchdog = setTimeout(() => { try { rec.stop(); } catch (e) {} }, 10000);
+  };
+  rec.onresult = e => {
+    const r = e.results[e.results.length - 1];
+    last = r[0].transcript;
+    showHeard(last, !r.isFinal);
+    if (r.isFinal) {
+      finals = Array.from(r).map(a => a.transcript);
+      try { rec.stop(); } catch (x) {}
+    }
+  };
+  rec.onspeechend = () => { try { rec.stop(); } catch (e) {} };
+  rec.onerror = e => { err = e.error; };
+  rec.onend = () => {
+    clearTimeout(watchdog);
+    listening = false; setMic("idle"); rec = null;
+    if (err === "aborted") { setStatus(HINT, ""); clearVoice(); return; }
+    if (err) { clearVoice(); setStatus(ERRORS[err] || "A beszédfelismerés nem sikerült (" + err + "). Próbáld újra.", "warn"); return; }
+    if (finals) { finish(finals); return; }
+    clearVoice();
+    setStatus("Nem értettem a beszédet. Nyomd meg újra a mikrofont.", "warn");
+  };
+  try { rec.start(); }
+  catch (e) { rec = null; listening = false; setMic("idle"); setStatus("A mikrofon most nem indítható. Próbáld újra.", "warn"); }
+}
+
+$mic.addEventListener("click", startListening);
+if (!SR) setMic("off");
+
+renderTyped();
+if (!SR) setStatus("A hangvezérlés ebben a böngészőben nem érhető el (Chrome vagy Edge kell). Gépelve működik a keresés.", "");
+
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
