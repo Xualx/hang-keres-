@@ -1,6 +1,6 @@
 // Offline működés: a legutóbb megnyitott oldal internet nélkül is elérhető
 // (a beszédfelismeréshez ettől függetlenül internet kell).
-const CACHE = "plu-hang-20261217190150";
+const CACHE = "plu-hang-20261218140826";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
